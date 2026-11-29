@@ -53,6 +53,15 @@
                 </li>
             </ul>
             <p id="history-count">Кількість конвертацій в історії: {{ conversionHistory.length }}</p>
+            <div class="chart-wrapper">
+                <h3>Міні-графік результатів конвертації</h3>
+                <canvas ref="historyChart" id="history-chart" width="520" height="180"></canvas>
+                <div class="chart-controls">
+                    <button type="button" id="toggle-chart-anim" class="chart-btn" @click="toggleChartAnimation">
+                        {{ isAnimating ? 'Пауза' : 'Відтворити анімацію' }}
+                    </button>
+                </div>
+            </div>
         </section>
 
         <section>

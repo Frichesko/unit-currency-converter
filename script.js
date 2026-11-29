@@ -229,7 +229,10 @@ Vue.createApp({
             ratesLoading: false,
             ratesError: '',
             ratesDate: '',
-            dbError: ''
+            dbError: '',
+            chartProgress: 0,
+            isAnimating: false,
+            animationFrameId: null
         };
     },
     methods: {
@@ -261,6 +264,7 @@ Vue.createApp({
                 this.conversionHistory = loadFromLocalStorage()
                     .sort((a, b) => b.timestamp - a.timestamp)
                     .slice(0, 10);
+                this.startChartAnimation();
             }
         },
         async refreshHistory() {
@@ -268,6 +272,122 @@ Vue.createApp({
             this.conversionHistory = allItems
                 .sort((a, b) => b.timestamp - a.timestamp)
                 .slice(0, 10);
+            this.startChartAnimation();
+        },
+        // Запуск анімованого малювання міні-графіка результатів на Canvas
+        startChartAnimation() {
+            this.stopChartAnimation();
+            this.chartProgress = 0;
+            this.isAnimating = true;
+            this.animationFrameId = requestAnimationFrame(this.drawChartFrame);
+        },
+        // Зупинка циклу анімації Canvas через cancelAnimationFrame
+        stopChartAnimation() {
+            if (this.animationFrameId !== null) {
+                cancelAnimationFrame(this.animationFrameId);
+                this.animationFrameId = null;
+            }
+            this.isAnimating = false;
+        },
+        toggleChartAnimation() {
+            if (this.isAnimating) {
+                this.stopChartAnimation();
+            } else {
+                if (this.chartProgress >= 1) {
+                    this.chartProgress = 0;
+                }
+                this.isAnimating = true;
+                this.animationFrameId = requestAnimationFrame(this.drawChartFrame);
+            }
+        },
+        // Побудова кадру лінійного графіка останніх конвертацій через 2D-контекст Canvas
+        drawChartFrame() {
+            const canvas = this.$refs.historyChart;
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            ctx.clearRect(0, 0, w, h);
+
+            const ordered = [...this.conversionHistory].reverse();
+            if (ordered.length === 0) {
+                ctx.fillStyle = '#64748b';
+                ctx.font = '14px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Історія конвертацій порожня', w / 2, h / 2);
+                this.isAnimating = false;
+                this.animationFrameId = null;
+                return;
+            }
+
+            const pad = 28;
+            const values = ordered.map(item => item.result);
+            const minVal = Math.min(...values);
+            const maxVal = Math.max(...values);
+            const range = maxVal - minVal || 1;
+
+            const coords = values.map((val, i) => {
+                const x = ordered.length === 1
+                    ? w / 2
+                    : pad + (i / (ordered.length - 1)) * (w - pad * 2);
+                const y = ordered.length === 1
+                    ? h / 2
+                    : h - pad - ((val - minVal) / range) * (h - pad * 2);
+                return { x, y, val };
+            });
+
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(pad, h - pad);
+            ctx.lineTo(w - pad, h - pad);
+            ctx.stroke();
+
+            if (coords.length > 1) {
+                const maxIdx = (coords.length - 1) * this.chartProgress;
+                const fullIdx = Math.floor(maxIdx);
+
+                ctx.strokeStyle = '#2563eb';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(coords[0].x, coords[0].y);
+                for (let i = 1; i <= fullIdx; i++) {
+                    ctx.lineTo(coords[i].x, coords[i].y);
+                }
+                if (fullIdx < coords.length - 1) {
+                    const frac = maxIdx - fullIdx;
+                    const nx = coords[fullIdx].x + (coords[fullIdx + 1].x - coords[fullIdx].x) * frac;
+                    const ny = coords[fullIdx].y + (coords[fullIdx + 1].y - coords[fullIdx].y) * frac;
+                    ctx.lineTo(nx, ny);
+                }
+                ctx.stroke();
+            }
+
+            const visibleLimit = coords.length === 1
+                ? 0
+                : Math.floor((coords.length - 1) * this.chartProgress);
+
+            ctx.font = '11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            for (let i = 0; i <= visibleLimit; i++) {
+                const pt = coords[i];
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText(String(pt.val), pt.x, pt.y - 10);
+            }
+
+            if (this.isAnimating && this.chartProgress < 1) {
+                this.chartProgress = Math.min(1, this.chartProgress + 0.03);
+                this.animationFrameId = requestAnimationFrame(this.drawChartFrame);
+            } else {
+                this.isAnimating = false;
+                this.animationFrameId = null;
+            }
         },
         async addToHistory(record) {
             try {
@@ -326,5 +446,8 @@ Vue.createApp({
     mounted() {
         this.initStorage();
         this.loadRates();
+    },
+    beforeUnmount() {
+        this.stopChartAnimation();
     }
 }).mount('#app');

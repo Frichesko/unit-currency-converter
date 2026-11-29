@@ -246,3 +246,47 @@ footer {
 .delete-btn:hover {
   background-color: #fee2e2;
 }
+
+.chart-wrapper {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.chart-wrapper h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  color: var(--primary-text);
+}
+
+#history-chart {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  display: block;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  transition: opacity 0.3s ease;
+}
+
+.chart-controls {
+  margin-top: 10px;
+}
+
+.chart-btn {
+  padding: 8px 14px;
+  background-color: var(--primary);
+  color: var(--surface);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.chart-btn:hover {
+  background-color: var(--accent-hover);
+}
