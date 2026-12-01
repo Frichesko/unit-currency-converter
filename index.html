@@ -14,28 +14,53 @@
     </header>
 
     <main id="app">
-        <section>
-            <h2>Вибір типу конвертації</h2>
-            <div class="form-group">
-                <label for="conversion_category">Оберіть категорію:</label>
-                <select id="conversion_category" v-model="category">
-                    <option value="currency">Валюта</option>
-                    <option value="length">Довжина</option>
-                    <option value="weight">Вага</option>
-                </select>
-            </div>
-        </section>
+        <nav class="main-nav">
+            <a href="#/" data-link :class="{ active: currentView === 'home' }">Конвертер</a>
+            <a href="#/history" data-link :class="{ active: currentView === 'history' || currentView === 'detail' }">Історія</a>
+        </nav>
 
-        <converter-form
-            :category="category"
-            :options="unitOptions[category]"
-            :rates="rates"
-            :length-rates="lengthRates"
-            :mass-rates="massRates"
-            @add-history="addToHistory"
-        ></converter-form>
+        <template v-if="currentView === 'home'">
+            <section>
+                <h2>Вибір типу конвертації</h2>
+                <div class="form-group">
+                    <label for="conversion_category">Оберіть категорію:</label>
+                    <select id="conversion_category" v-model="category">
+                        <option value="currency">Валюта</option>
+                        <option value="length">Довжина</option>
+                        <option value="weight">Вага</option>
+                    </select>
+                </div>
+            </section>
 
-        <section id="history-section">
+            <converter-form
+                :category="category"
+                :options="unitOptions[category]"
+                :rates="rates"
+                :length-rates="lengthRates"
+                :mass-rates="massRates"
+                @add-history="addToHistory"
+            ></converter-form>
+
+            <section>
+                <h2>Актуальні курси (Frankfurter API)</h2>
+                <p v-if="ratesLoading" id="rates-loading" style="color: var(--primary); font-weight: 500;">Завантаження курсів валют...</p>
+                <p v-if="ratesError" id="rates-error" style="color: #ef4444; font-weight: 500;">{{ ratesError }}</p>
+                <ul id="rates-list">
+                    <li
+                        v-for="(rate, currency) in apiRates"
+                        :key="currency"
+                        :class="{ 'big-rate': rate > 1 }"
+                    >
+                        {{ currency }}: {{ rate }}
+                    </li>
+                </ul>
+                <p id="rates-count">Кількість валют: {{ Object.keys(apiRates).length }}</p>
+                <p v-if="ratesDate" id="rates-date" style="font-size: 13px; color: var(--text-muted);">{{ ratesDate }}</p>
+                <button type="button" id="refresh-rates-btn" :disabled="ratesLoading" @click="loadRates">Оновити курси</button>
+            </section>
+        </template>
+
+        <section v-else-if="currentView === 'history'" id="history-section">
             <h2>Історія конвертацій</h2>
             <p v-if="dbError" id="db-error" style="color: #ef4444; font-weight: 500;">{{ dbError }}</p>
             <ul id="history-list">
@@ -48,6 +73,7 @@
                     <span class="history-text">{{ index + 1 }}. {{ item.amount }} {{ item.from }} = {{ item.result }} {{ item.to }}</span>
                     <span class="history-actions">
                         <span class="history-meta">{{ formatTime(item.timestamp) }}</span>
+                        <a v-if="item.id" :href="'#/history/' + item.id" data-link class="detail-link">Деталі</a>
                         <button v-if="item.id" type="button" class="delete-btn" @click="removeHistoryItem(item.id)">Видалити</button>
                     </span>
                 </li>
@@ -64,22 +90,24 @@
             </div>
         </section>
 
-        <section>
-            <h2>Актуальні курси (Frankfurter API)</h2>
-            <p v-if="ratesLoading" id="rates-loading" style="color: var(--primary); font-weight: 500;">Завантаження курсів валют...</p>
-            <p v-if="ratesError" id="rates-error" style="color: #ef4444; font-weight: 500;">{{ ratesError }}</p>
-            <ul id="rates-list">
-                <li
-                    v-for="(rate, currency) in apiRates"
-                    :key="currency"
-                    :class="{ 'big-rate': rate > 1 }"
-                >
-                    {{ currency }}: {{ rate }}
-                </li>
-            </ul>
-            <p id="rates-count">Кількість валют: {{ Object.keys(apiRates).length }}</p>
-            <p v-if="ratesDate" id="rates-date" style="font-size: 13px; color: var(--text-muted);">{{ ratesDate }}</p>
-            <button type="button" id="refresh-rates-btn" :disabled="ratesLoading" @click="loadRates">Оновити курси</button>
+        <section v-else-if="currentView === 'detail'" id="detail-section">
+            <h2>Деталі операції</h2>
+            <div v-if="selectedOperation" class="detail-card">
+                <p><strong>ID запису:</strong> {{ selectedOperation.id }}</p>
+                <p><strong>Вхідна одиниця (from):</strong> {{ selectedOperation.from }}</p>
+                <p><strong>Вихідна одиниця (to):</strong> {{ selectedOperation.to }}</p>
+                <p><strong>Сума (amount):</strong> {{ selectedOperation.amount }}</p>
+                <p><strong>Результат (result):</strong> {{ selectedOperation.result }}</p>
+                <p><strong>Час операції (timestamp):</strong> {{ formatDateTime(selectedOperation.timestamp) }} ({{ selectedOperation.timestamp }})</p>
+            </div>
+            <p v-else>Запис конвертації з таким ідентифікатором не знайдено.</p>
+            <a href="#/history" data-link class="back-link">← Повернутися до історії</a>
+        </section>
+
+        <section v-else id="not-found-section">
+            <h2>Сторінку не знайдено (404)</h2>
+            <p>Запитаний маршрут не існує.</p>
+            <a href="#/" data-link class="back-link">На головну</a>
         </section>
     </main>
 

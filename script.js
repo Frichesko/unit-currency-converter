@@ -183,6 +183,64 @@ function renderRates(ratesObj) {
 }
 */
 
+
+function renderHome(app) {
+    app.stopChartAnimation();
+    app.currentView = 'home';
+    app.selectedOperation = null;
+}
+
+async function renderHistory(app) {
+    app.currentView = 'history';
+    app.selectedOperation = null;
+    await app.refreshHistory();
+}
+
+async function renderHistoryDetail(app, params) {
+    app.stopChartAnimation();
+    app.currentView = 'detail';
+    const id = Number(params.id);
+    try {
+        const allItems = await getAllItems();
+        app.selectedOperation = allItems.find(item => item.id === id) || null;
+    } catch (error) {
+        app.selectedOperation = app.conversionHistory.find(item => item.id === id) || null;
+    }
+}
+
+function renderNotFound(app) {
+    app.stopChartAnimation();
+    app.currentView = 'notFound';
+    app.selectedOperation = null;
+}
+
+// Таблиця маршрутів SPA для переходу між формою, історією та деталями операції
+const routes = [
+    { path: '/', view: renderHome },
+    { path: '/history', view: renderHistory },
+    { path: '/history/:id', view: renderHistoryDetail }
+];
+
+function matchRoute(path) {
+    const pathParts = path.split('/').filter(Boolean);
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = pathParts[i];
+                return true;
+            }
+            return part === pathParts[i];
+        });
+
+        if (isMatch) return { view: route.view, params };
+    }
+    return null;
+}
+
 Vue.createApp({
     components: {
         ConverterForm
@@ -232,7 +290,9 @@ Vue.createApp({
             dbError: '',
             chartProgress: 0,
             isAnimating: false,
-            animationFrameId: null
+            animationFrameId: null,
+            currentView: 'home',
+            selectedOperation: null
         };
     },
     methods: {
@@ -242,6 +302,27 @@ Vue.createApp({
                 minute: '2-digit',
                 second: '2-digit'
             });
+        },
+        formatDateTime(timestamp) {
+            return new Date(timestamp).toLocaleString('uk-UA');
+        },
+        navigate(path) {
+            const targetHash = '#' + path;
+            if (location.hash !== targetHash) {
+                location.hash = targetHash;
+            } else {
+                this.handleRouteChange();
+            }
+        },
+        handleRouteChange() {
+            const rawHash = location.hash.slice(1) || '/';
+            const path = rawHash.startsWith('/') ? rawHash : '/' + rawHash;
+            const matched = matchRoute(path);
+            if (matched) {
+                matched.view(this, matched.params);
+            } else {
+                renderNotFound(this);
+            }
         },
         async initStorage() {
             try {
@@ -264,7 +345,9 @@ Vue.createApp({
                 this.conversionHistory = loadFromLocalStorage()
                     .sort((a, b) => b.timestamp - a.timestamp)
                     .slice(0, 10);
-                this.startChartAnimation();
+                if (this.currentView === 'history') {
+                    this.$nextTick(() => this.startChartAnimation());
+                }
             }
         },
         async refreshHistory() {
@@ -272,7 +355,9 @@ Vue.createApp({
             this.conversionHistory = allItems
                 .sort((a, b) => b.timestamp - a.timestamp)
                 .slice(0, 10);
-            this.startChartAnimation();
+            if (this.currentView === 'history') {
+                this.$nextTick(() => this.startChartAnimation());
+            }
         },
         // Запуск анімованого малювання міні-графіка результатів на Canvas
         startChartAnimation() {
@@ -446,8 +531,25 @@ Vue.createApp({
     mounted() {
         this.initStorage();
         this.loadRates();
+
+        this._onHashChange = () => this.handleRouteChange();
+        window.addEventListener('hashchange', this._onHashChange);
+
+        this._onLinkClick = (event) => {
+            const link = event.target.closest('a[data-link]');
+            if (!link) return;
+            event.preventDefault();
+            const href = link.getAttribute('href') || '#/';
+            const path = href.startsWith('#') ? href.slice(1) : href;
+            this.navigate(path);
+        };
+        document.addEventListener('click', this._onLinkClick);
+
+        this.handleRouteChange();
     },
     beforeUnmount() {
         this.stopChartAnimation();
+        window.removeEventListener('hashchange', this._onHashChange);
+        document.removeEventListener('click', this._onLinkClick);
     }
 }).mount('#app');

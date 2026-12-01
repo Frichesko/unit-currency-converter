@@ -290,3 +290,49 @@ footer {
 .chart-btn:hover {
   background-color: var(--accent-hover);
 }
+
+.main-nav {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.main-nav a {
+  padding: 8px 16px;
+  background-color: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.main-nav a.active {
+  background-color: var(--primary);
+  color: var(--surface);
+  border-color: var(--primary);
+}
+
+.detail-link, .back-link {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.back-link {
+  margin-top: 12px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.detail-card p {
+  margin: 8px 0;
+  font-size: 15px;
+}
