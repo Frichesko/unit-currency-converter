@@ -1,0 +1,21 @@
+{
+  "name": "unit-currency-converter",
+  "version": "1.0.0",
+  "description": "Конвертер валют і одиниць виміру з локальним сервером Node.js",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Frichesko/unit-currency-converter.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Frichesko/unit-currency-converter/issues"
+  },
+  "homepage": "https://github.com/Frichesko/unit-currency-converter#readme"
+}

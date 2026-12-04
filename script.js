@@ -1,6 +1,6 @@
 // Обрано Vue 3 через простий синтаксис шаблонів, вбудовану реактивність (v-model, computed, v-for) та підключення через CDN без збірки.
 
-const API_URL = 'https://api.frankfurter.app/latest?from=USD';
+const API_URL = '/api/rates';
 const STORAGE_KEY = 'converterHistory';
 const MIGRATED_KEY = 'converterMigrated';
 const DB_NAME = 'ConverterDB';
@@ -495,7 +495,7 @@ Vue.createApp({
                 this.dbError = 'Не вдалося видалити запис із IndexedDB.';
             }
         },
-        // Отримання курсів валют через Frankfurter API (курси Європейського центрального банку): https://api.frankfurter.app/
+        // Отримання актуальних курсів валют із локального сервера Node.js (/api/rates)
         async loadRates() {
             this.ratesLoading = true;
             this.ratesError = '';
