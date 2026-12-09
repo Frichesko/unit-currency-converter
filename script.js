@@ -7,6 +7,12 @@ const DB_NAME = 'ConverterDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'history';
 
+// Екранування спеціальних HTML-символів для запобігання XSS-ін'єкціям
+function escapeHtml(str) {
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(str).replace(/[&<>"']/g, (ch) => map[ch]);
+}
+
 function saveToLocalStorage(items) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
 }
@@ -14,7 +20,8 @@ function saveToLocalStorage(items) {
 function loadFromLocalStorage() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? JSON.parse(raw) : [];
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
     } catch (error) {
         console.error('Пошкоджені дані в localStorage:', error);
         return [];
@@ -504,10 +511,11 @@ Vue.createApp({
                 const response = await fetch(API_URL);
 
                 if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
                     if (response.status === 422 || response.status === 404) {
-                        throw new Error('Перевірте код валюти');
+                        throw new Error(errData.error || 'Перевірте код валюти');
                     }
-                    throw new Error(`Сервер відповів кодом ${response.status}`);
+                    throw new Error(errData.error || `Сервер відповів кодом ${response.status}`);
                 }
 
                 const data = await response.json();
@@ -520,8 +528,9 @@ Vue.createApp({
                 }
             } catch (error) {
                 console.error('Помилка завантаження даних:', error);
-                this.ratesError = error.message.includes('Перевірте код валюти')
-                    ? 'Перевірте код валюти'
+                // Безпечне текстове виведення помилки через інтерполяцію без innerHTML
+                this.ratesError = error.message
+                    ? error.message
                     : 'Не вдалося завантажити дані. Спробуйте пізніше.';
             } finally {
                 this.ratesLoading = false;
