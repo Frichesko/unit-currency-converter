@@ -299,7 +299,9 @@ Vue.createApp({
             isAnimating: false,
             animationFrameId: null,
             currentView: 'home',
-            selectedOperation: null
+            selectedOperation: null,
+            checkCurrency: '',
+            serverCheckResult: ''
         };
     },
     methods: {
@@ -502,10 +504,42 @@ Vue.createApp({
                 this.dbError = 'Не вдалося видалити запис із IndexedDB.';
             }
         },
+        // Безпечне виведення помилки сервера в DOM із екрануванням спецсимволів через escapeHtml()
+        renderServerError(message) {
+            const box = this.$refs.ratesErrorBox;
+            if (!box) return;
+            if (!message) {
+                box.textContent = '';
+                box.style.display = 'none';
+                return;
+            }
+            box.innerHTML = `<strong>Помилка сервера:</strong> ${escapeHtml(message)}`;
+            box.style.display = 'block';
+        },
+        async checkCurrencyOnServer() {
+            const code = this.checkCurrency.trim();
+            if (!code) return;
+            this.serverCheckResult = '';
+            this.renderServerError('');
+
+            try {
+                const response = await fetch(`${API_URL}?from=USD&to=${encodeURIComponent(code)}`);
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Сервер відповів кодом ${response.status}`);
+                }
+
+                this.serverCheckResult = `1 ${data.from} = ${data.result} ${data.to} (курс на ${data.date})`;
+            } catch (error) {
+                console.error('Помилка перевірки валюти:', error);
+                this.renderServerError(error.message || 'Не вдалося перевірити курс валюти.');
+            }
+        },
         // Отримання актуальних курсів валют із локального сервера Node.js (/api/rates)
         async loadRates() {
             this.ratesLoading = true;
-            this.ratesError = '';
+            this.renderServerError('');
 
             try {
                 const response = await fetch(API_URL);
@@ -528,10 +562,7 @@ Vue.createApp({
                 }
             } catch (error) {
                 console.error('Помилка завантаження даних:', error);
-                // Безпечне текстове виведення помилки через інтерполяцію без innerHTML
-                this.ratesError = error.message
-                    ? error.message
-                    : 'Не вдалося завантажити дані. Спробуйте пізніше.';
+                this.renderServerError(error.message || 'Не вдалося завантажити дані. Спробуйте пізніше.');
             } finally {
                 this.ratesLoading = false;
             }

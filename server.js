@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
             const amount = Number(parsedUrl.searchParams.get('amount') || 1);
 
             if (!localRates.rates[from] || !localRates.rates[to] || isNaN(amount) || amount <= 0) {
-                return sendJson(res, 404, { error: 'Перевірте код валюти або суму' });
+                return sendJson(res, 404, { error: `Непідтримуваний код валюти: ${toParam || fromParam}` });
             }
 
             const result = Number(((localRates.rates[to] / localRates.rates[from]) * amount).toFixed(4));

@@ -336,3 +336,12 @@ footer {
   margin: 8px 0;
   font-size: 15px;
 }
+
+.server-check-row {
+  display: flex;
+  gap: 8px;
+}
+
+.server-check-row input {
+  flex: 1;
+}

@@ -43,8 +43,16 @@
 
             <section>
                 <h2>Актуальні курси (Node.js API)</h2>
+                <div class="form-group">
+                    <label for="check-currency">Перевірити курс валюти на сервері (/api/rates):</label>
+                    <div class="server-check-row">
+                        <input type="text" id="check-currency" v-model="checkCurrency" placeholder="Наприклад: UAH або EUR">
+                        <button type="button" id="check-currency-btn" class="chart-btn" @click="checkCurrencyOnServer">Перевірити</button>
+                    </div>
+                </div>
+                <p v-if="serverCheckResult" id="server-check-result" style="color: #15803d; font-weight: 500;">{{ serverCheckResult }}</p>
                 <p v-if="ratesLoading" id="rates-loading" style="color: var(--primary); font-weight: 500;">Завантаження курсів валют...</p>
-                <p v-if="ratesError" id="rates-error" style="color: #ef4444; font-weight: 500;">{{ ratesError }}</p>
+                <p ref="ratesErrorBox" id="rates-error" style="display: none; color: #ef4444; font-weight: 500;"></p>
                 <ul id="rates-list">
                     <li
                         v-for="(rate, currency) in apiRates"
