@@ -4,8 +4,11 @@ const API_URL = '/api/rates';
 const STORAGE_KEY = 'converterHistory';
 const MIGRATED_KEY = 'converterMigrated';
 const DB_NAME = 'ConverterDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'history';
+const CACHE_STORE_NAME = 'ratesCache';
+const FETCH_TIMEOUT_MS = 5000;
+const RATES_CACHE_TTL_MS = 5 * 60 * 1000;
 
 // Екранування спеціальних HTML-символів для запобігання XSS-ін'єкціям
 function escapeHtml(str) {
@@ -29,9 +32,13 @@ function loadFromLocalStorage() {
 }
 
 // Відкриття або ініціалізація локальної бази даних IndexedDB
+let dbPromise = null;
+
 function openDB() {
-    return new Promise((resolve, reject) => {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
         if (!window.indexedDB) {
+            dbPromise = null;
             reject(new Error('IndexedDB не підтримується браузером'));
             return;
         }
@@ -43,11 +50,18 @@ function openDB() {
             if (!db.objectStoreNames.contains(STORE_NAME)) {
                 db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
             }
+            if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
+                db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'key' });
+            }
         };
 
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onerror = () => {
+            dbPromise = null;
+            reject(request.error);
+        };
     });
+    return dbPromise;
 }
 
 // Додавання або оновлення запису конвертації в IndexedDB
@@ -81,6 +95,46 @@ async function deleteItem(id) {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
+}
+
+
+// Збереження останніх успішних курсів валют у кеш IndexedDB із часовою міткою
+async function saveRatesCache(data) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(CACHE_STORE_NAME).put({
+            key: 'latest',
+            base: data.base,
+            date: data.date,
+            rates: data.rates,
+            cachedAt: Date.now()
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Отримання кешованих курсів валют із IndexedDB для офлайн-режиму
+async function loadRatesCache() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+        const request = tx.objectStore(CACHE_STORE_NAME).get('latest');
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// Запит fetch із обмеженням часу очікування через AbortController
+async function fetchWithTimeout(url, timeoutMs = FETCH_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { signal: controller.signal });
+    } finally {
+        clearTimeout(timerId);
+    }
 }
 
 const ConverterForm = {
@@ -301,8 +355,17 @@ Vue.createApp({
             currentView: 'home',
             selectedOperation: null,
             checkCurrency: '',
-            serverCheckResult: ''
+            serverCheckResult: '',
+            ratesStatus: 'missing',
+            ratesCachedAt: null
         };
+    },
+    computed: {
+        ratesStatusLabel() {
+            if (this.ratesStatus === 'fresh') return 'Курси: актуальні';
+            if (this.ratesStatus === 'stale') return 'Курси: застарілі';
+            return 'Курси: відсутні';
+        }
     },
     methods: {
         formatTime(timestamp) {
@@ -516,6 +579,14 @@ Vue.createApp({
             box.innerHTML = `<strong>Помилка сервера:</strong> ${escapeHtml(message)}`;
             box.style.display = 'block';
         },
+        updateCacheFreshness() {
+            if (!this.ratesCachedAt || Object.keys(this.apiRates).length === 0) {
+                this.ratesStatus = 'missing';
+                return;
+            }
+            const isFresh = (Date.now() - this.ratesCachedAt) <= RATES_CACHE_TTL_MS;
+            this.ratesStatus = isFresh ? 'fresh' : 'stale';
+        },
         async checkCurrencyOnServer() {
             const code = this.checkCurrency.trim();
             if (!code) return;
@@ -523,7 +594,7 @@ Vue.createApp({
             this.renderServerError('');
 
             try {
-                const response = await fetch(`${API_URL}?from=USD&to=${encodeURIComponent(code)}`);
+                const response = await fetchWithTimeout(`${API_URL}?from=USD&to=${encodeURIComponent(code)}`);
                 const data = await response.json().catch(() => ({}));
 
                 if (!response.ok) {
@@ -533,20 +604,23 @@ Vue.createApp({
                 this.serverCheckResult = `1 ${data.from} = ${data.result} ${data.to} (курс на ${data.date})`;
             } catch (error) {
                 console.error('Помилка перевірки валюти:', error);
-                this.renderServerError(error.message || 'Не вдалося перевірити курс валюти.');
+                const msg = error.name === 'AbortError'
+                    ? 'Перевищено час очікування відповіді сервера.'
+                    : (error.message || 'Не вдалося перевірити курс валюти.');
+                this.renderServerError(msg);
             }
         },
-        // Отримання актуальних курсів валют із локального сервера Node.js (/api/rates)
+        // Отримання актуальних курсів із локального API з таймаутом та кешем IndexedDB
         async loadRates() {
             this.ratesLoading = true;
             this.renderServerError('');
 
             try {
-                const response = await fetch(API_URL);
+                const response = await fetchWithTimeout(API_URL, FETCH_TIMEOUT_MS);
 
                 if (!response.ok) {
                     const errData = await response.json().catch(() => ({}));
-                    if (response.status === 422 || response.status === 404) {
+                    if (response.status === 400 || response.status === 422 || response.status === 404) {
                         throw new Error(errData.error || 'Перевірте код валюти');
                     }
                     throw new Error(errData.error || `Сервер відповів кодом ${response.status}`);
@@ -556,13 +630,36 @@ Vue.createApp({
                 if (data.rates) {
                     Object.assign(this.rates, data.rates);
                     this.apiRates = data.rates;
+                    this.ratesCachedAt = Date.now();
+                    this.ratesStatus = 'fresh';
+                    await saveRatesCache(data).catch((e) => console.error('Помилка запису кешу курсів:', e));
                 }
                 if (data.date) {
                     this.ratesDate = `Дата курсів: ${data.date} (Базова валюта: ${data.base})`;
                 }
             } catch (error) {
                 console.error('Помилка завантаження даних:', error);
-                this.renderServerError(error.message || 'Не вдалося завантажити дані. Спробуйте пізніше.');
+                const isTimeout = error.name === 'AbortError';
+                const baseMsg = isTimeout
+                    ? 'Перевищено час очікування відповіді сервера (5 с).'
+                    : (error.message || 'Не вдалося завантажити дані.');
+
+                const cached = await loadRatesCache().catch(() => null);
+                if (cached && cached.rates) {
+                    Object.assign(this.rates, cached.rates);
+                    this.apiRates = cached.rates;
+                    this.ratesCachedAt = cached.cachedAt;
+                    const isFresh = (Date.now() - cached.cachedAt) <= RATES_CACHE_TTL_MS;
+                    this.ratesStatus = isFresh ? 'fresh' : 'stale';
+                    this.ratesDate = `З кешу IndexedDB від ${this.formatDateTime(cached.cachedAt)} (Базова валюта: ${cached.base})`;
+                    this.renderServerError(`${baseMsg} Показано ${isFresh ? 'актуальні' : 'застарілі'} курси з кешу.`);
+                } else {
+                    this.apiRates = {};
+                    this.ratesCachedAt = null;
+                    this.ratesStatus = 'missing';
+                    this.ratesDate = '';
+                    this.renderServerError(`${baseMsg} Кешовані курси відсутні.`);
+                }
             } finally {
                 this.ratesLoading = false;
             }
@@ -585,10 +682,12 @@ Vue.createApp({
         };
         document.addEventListener('click', this._onLinkClick);
 
+        this._cacheTimer = setInterval(() => this.updateCacheFreshness(), 30000);
         this.handleRouteChange();
     },
     beforeUnmount() {
         this.stopChartAnimation();
+        clearInterval(this._cacheTimer);
         window.removeEventListener('hashchange', this._onHashChange);
         document.removeEventListener('click', this._onLinkClick);
     }

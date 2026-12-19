@@ -5,7 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Конвертер валют і одиниць</title>
     <link rel="stylesheet" href="css/style.css">
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script
+        src="https://unpkg.com/vue@3.5.48/dist/vue.global.prod.js"
+        integrity="sha384-MEKlxmyEkre22xYo0/89HAPNUXQBZzPuW+vG+2gDdv9wGGt0pIVOINMTvMcZBCuy"
+        crossorigin="anonymous"
+    ></script>
     <script src="script.js" defer></script>
 </head>
 <body>
@@ -42,7 +46,10 @@
             ></converter-form>
 
             <section>
-                <h2>Актуальні курси (Node.js API)</h2>
+                <div class="rates-header">
+                    <h2>Актуальні курси (Node.js API)</h2>
+                    <span id="rates-status-badge" class="status-badge" :class="'status-' + ratesStatus">{{ ratesStatusLabel }}</span>
+                </div>
                 <div class="form-group">
                     <label for="check-currency">Перевірити курс валюти на сервері (/api/rates):</label>
                     <div class="server-check-row">
